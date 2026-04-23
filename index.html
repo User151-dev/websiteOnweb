@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Onweb</title>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <h2>Onweb Sharing Platform</h2>
+
+  <button onclick="createRoom()">Create Room</button>
+  <p id="myId"></p>
+
+  <hr>
+
+  <input id="peerIdInput" placeholder="Enter Room ID">
+  <button onclick="joinRoom()">Join Room</button>
+
+  <hr>
+
+  <input type="file" id="fileInput">
+  <button onclick="sendFile()">Send File</button>
+
+  <p id="status"></p>
+
+<script>
+let peer;
+let conn;
+let receivedChunks = [];
+
+function createRoom() {
+  peer = new Peer();
+  
+  peer.on('open', id => {
+    document.getElementById("myId").innerText = "Your Room ID: " + id;
+  });
+
+  peer.on('connection', connection => {
+    conn = connection;
+    setupConnection();
+  });
+}
+
+function joinRoom() {
+  const peerId = document.getElementById("peerIdInput").value;
+  peer = new Peer();
+
+  peer.on('open', () => {
+    conn = peer.connect(peerId);
+    setupConnection();
+  });
+}
+
+function setupConnection() {
+  conn.on('open', () => {
+    document.getElementById("status").innerText = "Connected!";
+  });
+
+  conn.on('data', data => {
+    if (data.type === 'file') {
+      receivedChunks.push(data.chunk);
+
+      if (data.last) {
+        const blob = new Blob(receivedChunks);
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = data.name;
+        a.click();
+
+        receivedChunks = [];
+        document.getElementById("status").innerText = "File received!";
+      }
+    }
+  });
+}
+
+function sendFile() {
+  const file = document.getElementById("fileInput").files[0];
+  const chunkSize = 16384;
+  let offset = 0;
+
+  const reader = new FileReader();
+
+  reader.onload = e => {
+    conn.send({
+      type: 'file',
+      chunk: e.target.result,
+      name: file.name,
+      last: offset >= file.size
+    });
+
+    offset += chunkSize;
+
+    if (offset < file.size) {
+      readSlice(offset);
+    } else {
+      document.getElementById("status").innerText = "File sent!";
+    }
+  };
+
+  function readSlice(o) {
+    const slice = file.slice(o, o + chunkSize);
+    reader.readAsArrayBuffer(slice);
+  }
+
+  readSlice(0);
+}
+</script>
+</body>
+</html>
